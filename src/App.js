@@ -1,4 +1,18 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { initializeApp } from "firebase/app";
+import { getFirestore, collection, onSnapshot, addDoc, deleteDoc, query, where, getDocs, doc, setDoc } from "firebase/firestore";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyBcp-zcch6VhGsJuQjlTEfIEfqpP_5rHpM",
+  authDomain: "kyka-d53f0.firebaseapp.com",
+  projectId: "kyka-d53f0",
+  storageBucket: "kyka-d53f0.firebasestorage.app",
+  messagingSenderId: "569770132117",
+  appId: "1:569770132117:web:4c8fd0c3cd225946ab919c",
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
 
 const YURTLAR = [
   { id: "ahmetcevdet", ad: "Ahmetcevdet Paşa KYK Yurdu" },
@@ -8,29 +22,15 @@ const YURTLAR = [
 ];
 
 const MENU = [
-  { id: 1, kategori: "Döner",   isim: "Tavuk Döner Dürüm",    fiyat: 120, emoji: "🌯" },
-  { id: 2, kategori: "Döner",   isim: "Et Döner Dürüm",       fiyat: 140, emoji: "🌯" },
-  { id: 3, kategori: "Döner",   isim: "Karışık Döner Tabak",  fiyat: 160, emoji: "🍽️" },
-  { id: 4, kategori: "Döner",   isim: "Yarım Ekmek Döner",    fiyat: 90,  emoji: "🥙" },
-  { id: 5, kategori: "İçecek",  isim: "Ayran",                fiyat: 20,  emoji: "🥛" },
-  { id: 6, kategori: "İçecek",  isim: "Kola (kutu)",          fiyat: 35,  emoji: "🥤" },
-  { id: 7, kategori: "Ekstra",  isim: "Patates Kızartması",   fiyat: 50,  emoji: "🍟" },
-  { id: 8, kategori: "Ekstra",  isim: "Ek Sos",               fiyat: 10,  emoji: "🫙" },
+  { id: 1, kategori: "Döner",  isim: "Tavuk Döner Dürüm",   fiyat: 120, emoji: "🌯" },
+  { id: 2, kategori: "Döner",  isim: "Et Döner Dürüm",      fiyat: 140, emoji: "🌯" },
+  { id: 3, kategori: "Döner",  isim: "Karışık Döner Tabak", fiyat: 160, emoji: "🍽️" },
+  { id: 4, kategori: "Döner",  isim: "Yarım Ekmek Döner",   fiyat: 90,  emoji: "🥙" },
+  { id: 5, kategori: "İçecek", isim: "Ayran",               fiyat: 20,  emoji: "🥛" },
+  { id: 6, kategori: "İçecek", isim: "Kola (kutu)",         fiyat: 35,  emoji: "🥤" },
+  { id: 7, kategori: "Ekstra", isim: "Patates Kızartması",  fiyat: 50,  emoji: "🍟" },
+  { id: 8, kategori: "Ekstra", isim: "Ek Sos",              fiyat: 10,  emoji: "🫙" },
 ];
-
-const INIT_SIPARISLER = {
-  ahmetcevdet: [
-    { id: 101, isim: "Mehmet Y.", urun: "🌯 Tavuk Döner Dürüm", fiyat: 120, zaman: "14:32" },
-    { id: 102, isim: "Zeynep K.", urun: "🍽️ Karışık Döner Tabak", fiyat: 160, zaman: "14:35" },
-  ],
-  semsettin: [
-    { id: 201, isim: "Selin A.", urun: "🥙 Yarım Ekmek Döner", fiyat: 90, zaman: "14:38" },
-  ],
-  hundi: [],
-  evladi: [
-    { id: 301, isim: "Burak T.", urun: "🌯 Tavuk Döner Dürüm", fiyat: 120, zaman: "14:45" },
-  ],
-};
 
 const RESTORAN_SIFRE = "1234";
 
@@ -39,13 +39,33 @@ export default function App() {
   const [secilenYurt, setSecilenYurt] = useState(null);
   const [isim, setIsim]               = useState("");
   const [sepet, setSepet]             = useState([]);
-  const [siparisler, setSiparisler]   = useState(INIT_SIPARISLER);
+  const [siparisler, setSiparisler]   = useState({});
   const [esikler, setEsikler]         = useState({ ahmetcevdet: 5, semsettin: 5, hundi: 5, evladi: 5 });
   const [tamamlandi, setTamamlandi]   = useState(false);
   const [bildirim, setBildirim]       = useState(null);
   const [aktifKat, setAktifKat]       = useState("Döner");
   const [sifre, setSifre]             = useState("");
   const [sifreHata, setSifreHata]     = useState(false);
+  const [yukleniyor, setYukleniyor]   = useState(true);
+
+  useEffect(() => {
+    const unsub = onSnapshot(collection(db, "siparisler"), (snapshot) => {
+      const yeni = {};
+      YURTLAR.forEach(y => yeni[y.id] = []);
+      snapshot.forEach(d => {
+        const data = { id: d.id, ...d.data() };
+        if (yeni[data.yurtId]) yeni[data.yurtId].push(data);
+      });
+      setSiparisler(yeni);
+      setYukleniyor(false);
+    });
+
+    const unsubEsik = onSnapshot(doc(db, "ayarlar", "esikler"), (d) => {
+      if (d.exists()) setEsikler(d.data());
+    });
+
+    return () => { unsub(); unsubEsik(); };
+  }, []);
 
   const sepetToplam = sepet.reduce((t, i) => t + i.fiyat * i.adet, 0);
   const sepetAdet   = sepet.reduce((t, i) => t + i.adet, 0);
@@ -74,22 +94,34 @@ export default function App() {
     });
   }
 
-  function siparisVer() {
+  async function siparisVer() {
     if (!isim.trim()) { bildirimGoster("Lütfen adını gir!", "hata"); return; }
     if (sepet.length === 0) { bildirimGoster("Sepet boş!", "hata"); return; }
-    const yeniSiparisler = sepet.map((item, idx) => ({
-      id: Date.now() + idx,
-      isim: isim.trim(),
-      urun: `${item.emoji} ${item.isim}${item.adet > 1 ? ` x${item.adet}` : ""}`,
-      fiyat: item.fiyat * item.adet,
-      zaman: new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }),
-    }));
-    setSiparisler(prev => ({
-      ...prev,
-      [secilenYurt.id]: [...(prev[secilenYurt.id] || []), ...yeniSiparisler],
-    }));
+    for (const item of sepet) {
+      await addDoc(collection(db, "siparisler"), {
+        yurtId: secilenYurt.id,
+        isim: isim.trim(),
+        urun: `${item.emoji} ${item.isim}${item.adet > 1 ? ` x${item.adet}` : ""}`,
+        fiyat: item.fiyat * item.adet,
+        zaman: new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }),
+        tarih: Date.now(),
+      });
+    }
     setSepet([]);
     setTamamlandi(true);
+  }
+
+  async function yurduSifirla(yurtId) {
+    const q = query(collection(db, "siparisler"), where("yurtId", "==", yurtId));
+    const snap = await getDocs(q);
+    for (const d of snap.docs) await deleteDoc(d.ref);
+    bildirimGoster("Siparişler sıfırlandı!");
+  }
+
+  async function esikGuncelle(yurtId, yeniDeger) {
+    const yeniEsikler = { ...esikler, [yurtId]: yeniDeger };
+    setEsikler(yeniEsikler);
+    await setDoc(doc(db, "ayarlar", "esikler"), yeniEsikler);
   }
 
   function yeniSiparis() {
@@ -101,6 +133,17 @@ export default function App() {
     if (sifre === RESTORAN_SIFRE) {
       setSifre(""); setSifreHata(false); setEkran("restoran");
     } else { setSifreHata(true); }
+  }
+
+  if (yukleniyor) {
+    return (
+      <div style={{ ...S.wrap, display: "flex", alignItems: "center", justifyContent: "center" }}>
+        <div style={{ textAlign: "center" }}>
+          <div style={{ fontSize: 48, marginBottom: 12 }}>🥙</div>
+          <div style={{ fontWeight: 700, color: "#e85d04" }}>Yükleniyor...</div>
+        </div>
+      </div>
+    );
   }
 
   if (ekran === "restoran-giris") {
@@ -119,9 +162,9 @@ export default function App() {
             onChange={e => { setSifre(e.target.value); setSifreHata(false); }}
             onKeyDown={e => e.key === "Enter" && restoranGir()}
           />
-          {sifreHata && <div style={{ color: "#dc2626", fontSize: 13, textAlign: "center", marginBottom: 10 }}>❌ Hatalı şifre</div>}
+          {sifreHata && <div style={{ color: "#dc2626", fontSize: 13, textAlign: "center", marginBottom: 10 }}>Hatalı şifre</div>}
           <button onClick={restoranGir} style={{ ...S.btnAna, width: "100%" }}>Giriş Yap</button>
-          <div style={{ ...S.gri, textAlign: "center", marginTop: 10, fontSize: 11 }}>Demo şifre: 1234</div>
+          <div style={{ ...S.gri, textAlign: "center", marginTop: 10, fontSize: 11 }}>Şifre: 1234</div>
         </div>
       </div>
     );
@@ -131,19 +174,22 @@ export default function App() {
     return (
       <div style={S.wrap}>
         <div style={S.container}>
+          {bildirim && <div style={{ ...S.bildirim, background: "#dcfce7", color: "#166534" }}>{bildirim.msg}</div>}
           <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20 }}>
             <button onClick={() => setEkran("giris")} style={S.geriBtn}>← Çıkış</button>
             <div>
               <div style={{ fontWeight: 800, fontSize: 18, color: "#1a1a1a" }}>🍽️ Restoran Paneli</div>
-              <div style={S.gri}>Sipariş eşiklerini sen belirle</div>
+              <div style={S.gri}>Canlı siparişler · Eşik ayarla · Sıfırla</div>
             </div>
           </div>
+
           {YURTLAR.map(yurt => {
             const ys     = siparisler[yurt.id] || [];
             const esik   = esikler[yurt.id] || 5;
             const dolu   = ys.length >= esik;
             const yuzde  = Math.min(100, (ys.length / esik) * 100);
             const toplam = ys.reduce((t, s) => t + s.fiyat, 0);
+
             return (
               <div key={yurt.id} style={{ ...S.kart, marginBottom: 16 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 10 }}>
@@ -155,21 +201,24 @@ export default function App() {
                     {dolu ? "🚴 Kurye Yolda!" : "⏳ Bekliyor"}
                   </div>
                 </div>
+
                 <div style={S.progressBar}>
                   <div style={{ ...S.progressFill, width: `${yuzde}%`, background: dolu ? "#22c55e" : "#f59e0b" }} />
                 </div>
+
                 <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 12, padding: "10px 12px", background: "#f8fafc", borderRadius: 10, border: "1px solid #e2e8f0" }}>
                   <span style={{ fontSize: 12, color: "#64748b", flex: 1 }}>🎯 Gönderim eşiği</span>
-                  <button onClick={() => setEsikler(p => ({ ...p, [yurt.id]: Math.max(1, (p[yurt.id] || 5) - 1) }))} style={S.esikBtn}>−</button>
+                  <button onClick={() => esikGuncelle(yurt.id, Math.max(1, (esikler[yurt.id] || 5) - 1))} style={S.esikBtn}>−</button>
                   <span style={{ fontWeight: 800, fontSize: 16, minWidth: 28, textAlign: "center", color: "#e85d04" }}>{esikler[yurt.id] || 5}</span>
-                  <button onClick={() => setEsikler(p => ({ ...p, [yurt.id]: (p[yurt.id] || 5) + 1 }))} style={S.esikBtn}>+</button>
+                  <button onClick={() => esikGuncelle(yurt.id, (esikler[yurt.id] || 5) + 1)} style={S.esikBtn}>+</button>
                   <span style={{ fontSize: 11, color: "#94a3b8" }}>sipariş</span>
                 </div>
+
                 {ys.length === 0
                   ? <div style={{ ...S.gri, marginTop: 12, textAlign: "center" }}>Henüz sipariş yok</div>
                   : <>
                     <div style={{ marginTop: 10 }}>
-                      {ys.map(s => (
+                      {ys.sort((a, b) => a.tarih - b.tarih).map(s => (
                         <div key={s.id} style={S.sipKutu}>
                           <div style={{ display: "flex", justifyContent: "space-between" }}>
                             <div>
@@ -182,9 +231,11 @@ export default function App() {
                         </div>
                       ))}
                     </div>
-                    <div style={{ display: "flex", justifyContent: "space-between", marginTop: 10, paddingTop: 10, borderTop: "1px solid #f0f0f0" }}>
-                      <span style={{ fontSize: 13, color: "#666" }}>Toplam tutar</span>
-                      <span style={{ fontWeight: 700, color: "#e85d04" }}>₺{toplam}</span>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 10, paddingTop: 10, borderTop: "1px solid #f0f0f0" }}>
+                      <span style={{ fontSize: 13, fontWeight: 700, color: "#e85d04" }}>Toplam: ₺{toplam}</span>
+                      <button onClick={() => yurduSifirla(yurt.id)} style={{ background: "#fee2e2", color: "#dc2626", border: "1.5px solid #fca5a5", borderRadius: 8, padding: "6px 14px", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>
+                        🗑️ Sıfırla
+                      </button>
                     </div>
                   </>
                 }
@@ -201,7 +252,7 @@ export default function App() {
     const esik  = esikler[secilenYurt?.id] || 5;
     const kal   = Math.max(0, esik - ys.length);
     const yuzde = Math.min(100, (ys.length / esik) * 100);
-    const benim = ys.filter(s => s.isim === isim);
+
     return (
       <div style={S.wrap}>
         <div style={S.container}>
@@ -210,7 +261,7 @@ export default function App() {
             <div style={{ fontWeight: 800, fontSize: 22, color: "#1a1a1a", marginBottom: 6 }}>Sipariş Alındı!</div>
             <div style={S.gri}>{isim}, siparişin kuyruğa eklendi</div>
           </div>
-          <div style={{ ...S.kart, background: "#fffbeb", border: "1.5px solid #fcd34d", marginBottom: 16 }}>
+          <div style={{ ...S.kart, background: "#fffbeb", border: "1.5px solid #fcd34d", marginBottom: 20 }}>
             <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 8 }}>📍 {secilenYurt?.ad}</div>
             <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
               <span style={S.gri}>{ys.length} sipariş var</span>
@@ -221,18 +272,6 @@ export default function App() {
             </div>
             <div style={S.progressBar}>
               <div style={{ ...S.progressFill, width: `${yuzde}%`, background: kal === 0 ? "#22c55e" : "#f59e0b" }} />
-            </div>
-          </div>
-          <div style={{ ...S.kart, marginBottom: 20 }}>
-            <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 10 }}>🧾 Siparişin</div>
-            {benim.map(s => (
-              <div key={s.id} style={{ display: "flex", justifyContent: "space-between", padding: "6px 0", borderBottom: "1px solid #f5f5f5", fontSize: 14 }}>
-                <span>{s.urun}</span><span style={{ fontWeight: 600 }}>₺{s.fiyat}</span>
-              </div>
-            ))}
-            <div style={{ display: "flex", justifyContent: "space-between", marginTop: 10, fontWeight: 700, color: "#e85d04" }}>
-              <span>Toplam</span>
-              <span>₺{benim.reduce((t, s) => t + s.fiyat, 0)}</span>
             </div>
           </div>
           <button onClick={yeniSiparis} style={{ ...S.btnAna, width: "100%" }}>🏠 Ana Sayfaya Dön</button>
@@ -247,6 +286,7 @@ export default function App() {
     const dol   = ys.length;
     const kal   = Math.max(0, esik - dol);
     const yuzde = Math.min(100, (dol / esik) * 100);
+
     return (
       <div style={S.wrap}>
         <div style={S.container}>
